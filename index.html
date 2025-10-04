@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Wind Turbine Simulation — HTML Demo</title>
+  <style>
+    :root{--bg:#0b1220;--panel:#0f1724;--accent:#38bdf8;--muted:#94a3b8}
+    html,body{height:100%;margin:0;font-family:Inter,Segoe UI,Arial;color:#e6eef6;background:linear-gradient(180deg,#071021 0%, #091426 100%)}
+    .app{display:grid;grid-template-columns:420px 1fr;gap:18px;padding:18px;height:100vh;box-sizing:border-box}
+    .panel{background:linear-gradient(180deg,var(--panel),#071426);border-radius:12px;padding:14px;color:#e6eef6;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    h1{font-size:18px;margin:6px 0 12px}
+    .control{display:grid;grid-template-columns:1fr 78px;gap:8px;align-items:center;margin-bottom:8px}
+    label{font-size:13px;color:var(--muted)}
+    input[type=range]{width:100%}
+    select,input[type=number]{width:100%;padding:6px;border-radius:6px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:#e6eef6}
+    .row{display:flex;gap:8px}
+    canvas{width:100%;height:100%;display:block;border-radius:12px;background:linear-gradient(180deg,#b6e3ff08,#0000)}
+    .credits{font-size:12px;color:var(--muted);margin-top:8px}
+    .big{font-size:20px}
+    .btn{padding:8px 12px;border-radius:8px;border:0;background:var(--accent);color:#04202e;cursor:pointer}
+    .footer{margin-top:10px;font-size:13px;color:var(--muted)}
+    .stat{font-size:13px;margin-bottom:6px}
+    .flex-between{display:flex;justify-content:space-between;align-items:center}
+    .legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    .legend button{background:transparent;border:1px dashed rgba(255,255,255,0.04);padding:6px;border-radius:8px;color:var(--muted);font-size:12px}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="panel" style="width:420px;">
+      <h1>Wind Turbine Simulation</h1>
+      <div class="stat"><strong>Model:</strong> Simplified 2D aerodynamic + visual simulator</div>
+
+      <div style="margin-top:8px">
+        <div class="control">
+          <label>Blade shape</label>
+          <select id="bladeShape">
+            <option value="straight">Straight (baseline)</option>
+            <option value="swept">Swept (curved)</option>
+            <option value="tapered">Tapered (narrow tip)</option>
+          </select>
+        </div>
+
+        <div class="control">
+          <label>Number of blades</label>
+          <select id="bladeCount">
+            <option>2</option>
+            <option selected>3</option>
+            <option>4</option>
+          </select>
+        </div>
+
+        <div class="control">
+          <label>Blade pitch (°)</label>
+          <input id="pitch" type="range" min="-5" max="20" value="2" step="0.5">
+          <div style="text-align:right;font-size:12px;color:var(--muted)" id="pitchVal">2°</div>
+        </div>
+
+        <div class="control">
+          <label>Rotor radius (m)</label>
+          <input id="radius" type="range" min="5" max="60" value="20">
+          <div style="text-align:right;font-size:12px;color:var(--muted)" id="radiusVal">20 m</div>
+        </div>
+
+        <div class="control">
+          <label>Wind speed (m/s)</label>
+          <input id="windSpeed" type="range" min="0" max="30" value="8" step="0.1">
+          <div style="text-align:right;font-size:12px;color:var(--muted)" id="windVal">8.0</div>
+        </div>
+
+        <div class="control">
+          <label>Turbulence (%)</label>
+          <input id="turb" type="range" min="0" max="60" value="8">
+          <div style="text-align:right;font-size:12px;color:var(--muted)" id="turbVal">8%</div>
+        </div>
+
+        <div class="control">
+          <label>Air density (kg/m³)</label>
+          <input id="rho" type="range" min="0.9" max="1.35" value="1.225" step="0.005">
+          <div style="text-align:right;font-size:12px;color:var(--muted)" id="rhoVal">1.225</div>
+        </div>
+
+        <div class="control">
+          <label>Yaw angle (°)</label>
+          <input id="yaw" type="range" min="-45" max="45" value="0">
+          <div style="text-align:right;font-size:12px;color:var(--muted)" id="yawVal">0°</div>
+        </div>
+
+        <div class="control">
+          <label>Generator load (kW)</label>
+          <input id="load" type="range" min="0" max="5000" value="0" step="10">
+          <div style="text-align:right;font-size:12px;color:var(--muted)" id="loadVal">0 kW</div>
+        </div>
+
+        <div style="margin-top:8px" class="flex-between">
+          <div>
+            <button id="playBtn" class="btn">Start</button>
+            <button id="resetBtn" class="btn" style="background:#64748b;color:white;margin-left:8px">Reset</button>
+          </div>
+          <div style="text-align:right">
+            <div class="big" id="rpmDisplay">0 RPM</div>
+            <div class="footer">Power: <span id="power">0</span> kW</div>
+          </div>
+        </div>
+
+        <div class="legend">
+          <button id="exportBtn">Export CSV</button>
+          <button id="screenshotBtn">Download PNG</button>
+          <button id="explainBtn">How it works</button>
+        </div>
+
+        <div class="credits">Tip: change blade shape & pitch. The simulation uses simple blade-area & lift approximations to produce visual and numeric outputs — good for qualitative comparisons and classroom demos.</div>
+      </div>
+    </aside>
+
+    <main class="panel" style="padding:10px;display:flex;flex-direction:column;">
+      <div style="flex:1;display:flex;gap:12px;">
+        <div style="flex:1;display:flex;flex-direction:column;">
+          <canvas id="sceneCanvas"></canvas>
+        </div>
+        <div style="width:320px;display:flex;flex-direction:column;gap:8px;">
+          <div class="panel" style="padding:10px;flex:1;overflow:auto">
+            <h2 style="margin-top:0">Readouts</h2>
+            <div class="stat">Tip speed ratio (TSR): <strong id="tsr">0</strong></div>
+            <div class="stat">Rotational speed (ω): <strong id="omega">0</strong> rad/s</div>
+            <div class="stat">Torque (N·m): <strong id="torque">0</strong></div>
+            <div class="stat">Mechanical Power (kW): <strong id="mechP">0</strong></div>
+            <div class="stat">Electrical Power after load (kW): <strong id="elecP">0</strong></div>
+            <div class="stat">Estimated Cp (power coeff.): <strong id="cpVal">0</strong></div>
+            <hr />
+            <div style="font-size:13px;color:var(--muted)">Notes: This is a simplified 2D model — it doesn't run a full blade-element momentum (BEM) solver. Instead it uses approximate relationships to let you compare shapes and settings interactively.</div>
+          </div>
+
+          <div class="panel" style="padding:10px;">
+            <h2 style="margin:0 0 8px">Environment</h2>
+            <div style="height:100px;background:linear-gradient(0deg,#87cefa20,#ffffff06);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted);">Sky & ground visually rendered</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:6px">Use <strong>Wind speed</strong>, <strong>Turbulence</strong>, and <strong>Yaw</strong> to see effect on rotor behaviour.</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:8px;font-size:13px;color:var(--muted)">Open the controls on the left and press <strong>Start</strong>. Change variables while running for live updates. This demo is single-file — open it locally (double-click) or host on any static web server.</div>
+    </main>
+  </div>
+
+  <script>
+    // ---------------------------
+    // Simple wind turbine simulator (single-file)
+    // Author: ChatGPT (demo)
+    // Model: simplified visual + power estimate using swept area & Cp approx
+    // ---------------------------
+
+    const canvas = document.getElementById('sceneCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resize(){
+      canvas.width = canvas.clientWidth * devicePixelRatio;
+      canvas.height = canvas.clientHeight * devicePixelRatio;
+      ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+    }
+    window.addEventListener('resize',resize);
+    resize();
+
+    // Controls
+    const bladeShape = document.getElementById('bladeShape');
+    const bladeCount = document.getElementById('bladeCount');
+    const pitch = document.getElementById('pitch');
+    const pitchVal = document.getElementById('pitchVal');
+    const radius = document.getElementById('radius');
+    const radiusVal = document.getElementById('radiusVal');
+    const windSpeed = document.getElementById('windSpeed');
+    const windVal = document.getElementById('windVal');
+    const turb = document.getElementById('turb');
+    const turbVal = document.getElementById('turbVal');
+    const rho = document.getElementById('rho');
+    const rhoVal = document.getElementById('rhoVal');
+    const yaw = document.getElementById('yaw');
+    const yawVal = document.getElementById('yawVal');
+    const load = document.getElementById('load');
+    const loadVal = document.getElementById('loadVal');
+
+    const playBtn = document.getElementById('playBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const rpmDisplay = document.getElementById('rpmDisplay');
+    const powerDisplay = document.getElementById('power');
+
+    const tsrEl = document.getElementById('tsr');
+    const omegaEl = document.getElementById('omega');
+    const torqueEl = document.getElementById('torque');
+    const mechPEl = document.getElementById('mechP');
+    const elecPEl = document.getElementById('elecP');
+    const cpEl = document.getElementById('cpVal');
+
+    const exportBtn = document.getElementById('exportBtn');
+    const screenshotBtn = document.getElementById('screenshotBtn');
+    const explainBtn = document.getElementById('explainBtn');
+
+    // reactive labels
+    function updateLabels(){
+      pitchVal.textContent = pitch.value + '°';
+      radiusVal.textContent = radius.value + ' m';
+      windVal.textContent = Number(windSpeed.value).toFixed(1);
+      turbVal.textContent = turb.value + '%';
+      rhoVal.textContent = Number(rho.value).toFixed(3);
+      yawVal.textContent = yaw.value + '°';
+      loadVal.textContent = Number(load.value).toFixed(0) + ' kW';
+    }
+    ['change','input'].forEach(ev=>{
+      [pitch, radius, windSpeed, turb, rho, yaw, load, bladeShape, bladeCount].forEach(el=>el.addEventListener(ev,updateLabels));
+    });
+    updateLabels();
+
+    // Simulation state
+    let running = false;
+    let angle = 0; // rotor angle [rad]
+    let omega = 0; // rad/s
+    let last = null;
+    const dataLog = [];
+
+    // basic aerodynamic approximations for demo
+    // swept area
+    function sweptArea(r){return Math.PI * r * r}
+
+    // approximate power coefficient Cp based on pitch and shape
+    function estimateCp(shape, pitchDeg, tipSpeedRatio){
+      // baseline max cp around 0.45 for good designs; degrade with pitch and poor shapes
+      let base = 0.42;
+      if(shape==='swept') base = 0.44;
+      if(shape==='tapered') base = 0.46;
+      // pitch penalty
+      const pitchPenalty = Math.exp(-Math.abs(pitchDeg)/12);
+      // tip speed ratio sweet spot (for 3-blade ~6-8)
+      const tsrOpt = 7.0;
+      const tsrPenalty = Math.exp(-Math.pow((tipSpeedRatio-tsrOpt)/4,2));
+      // cap
+      const cp = Math.max(0, Math.min(0.52, base * pitchPenalty * tsrPenalty));
+      return cp;
+    }
+
+    // aerodynamic torque estimate from power
+    function aerodynamicPower(rhoVal, A, V, cp){
+      // P = 0.5 * rho * A * V^3 * Cp
+      return 0.5 * rhoVal * A * Math.pow(V,3) * cp; // watts
+    }
+
+    // simple generator load model — converting electrical load (kW) to opposing torque
+    function genTorqueFromLoad(elecLoadKW, omega){
+      // P = torque * omega => torque = P/omega
+      // omega rad/s. if omega very small, clamp to avoid infinity
+      const P = elecLoadKW * 1000;
+      const w = Math.max(omega,0.1);
+      return P / w; // N*m
+    }
+
+    function stepSim(dt){
+      // dt in seconds
+      const V0 = Number(windSpeed.value);
+      // apply yaw: effective axial wind reduced by cos(yaw)
+      const yawRad = Number(yaw.value) * Math.PI/180;
+      const Veff = V0 * Math.cos(yawRad);
+      // turbulence adds stochastic fluctuation
+      const turbPct = Number(turb.value)/100;
+      const turbV = Veff * (1 + (Math.random()*2-1) * turbPct);
+      const r = Number(radius.value);
+      const A = sweptArea(r);
+
+      // rotational speed influences tip speed ratio
+      const tipSpeed = omega * r; // (rad/s * m) -> m/s
+      const tsr = tipSpeed / Math.max(0.0001, Veff);
+
+      const cp = estimateCp(bladeShape.value, Number(pitch.value), tsr);
+      const aeroP = aerodynamicPower(Number(rho.value), A, turbV, cp);
+
+      // mechanical torque available (aero) = P / omega (again guard)
+      const torqueAero = aeroP / Math.max(omega,0.1);
+
+      // generator/electrical load opposes rotation
+      const loadKW = Number(load.value);
+      const genTorque = genTorqueFromLoad(loadKW, omega);
+
+      // simple frictional damping
+      const friction = 0.01 * omega; // N*m roughly
+
+      // net torque
+      const netTorque = torqueAero - genTorque - friction;
+
+      // moment of inertia approximation (cylindrical rotor + blades) ~ k * m * r^2. We'll use simple constant
+      const I = 0.5 * 2000; // user-knobbed could be added; keep moderate
+
+      // angular accel
+      const alpha = netTorque / I; // rad/s^2
+      omega += alpha * dt;
+      // clamp
+      if(omega < 0) omega = 0;
+
+      angle += omega * dt;
+
+      // derived outputs
+      const mechP = torqueAero * omega; // watts
+      const elecP = Math.max(0, mechP - genTorque*omega); // watts (rough)
+
+      // update displays
+      const rpm = omega * 60 / (2*Math.PI);
+      rpmDisplay.textContent = rpm.toFixed(1) + ' RPM';
+      powerDisplay.textContent = (elecP/1000).toFixed(2);
+
+      tsrEl.textContent = (tsr||0).toFixed(2);
+      omegaEl.textContent = omega.toFixed(3);
+      torqueEl.textContent = netTorque.toFixed(2);
+      mechPEl.textContent = (mechP/1000).toFixed(2);
+      elecPEl.textContent = (elecP/1000).toFixed(2);
+      cpEl.textContent = cp.toFixed(3);
+
+      // log
+      dataLog.push({t:Date.now(),rpm:rpm,wind:V0,elec:(elecP/1000),cp:cp});
+
+      return {rpm,omega,elecP,mechP,cp,tsr,angle}
+    }
+
+    // Visual rendering
+    function drawScene(state){
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      ctx.clearRect(0,0,w,h);
+
+      // draw sky gradient
+      const g = ctx.createLinearGradient(0,0,0,h);
+      g.addColorStop(0,'#87cefa22');
+      g.addColorStop(0.6,'#2b6b9a10');
+      g.addColorStop(1,'#083047');
+      ctx.fillStyle = g;
+      ctx.fillRect(0,0,w,h);
+
+      // ground
+      ctx.fillStyle = '#052a16';
+      ctx.fillRect(0,h-60,w,60);
+
+      // sun / wind indicator
+      ctx.fillStyle = '#ffd60a';
+      ctx.beginPath();ctx.arc(w-80,60,18,0,Math.PI*2);ctx.fill();
+
+      // draw wind arrow
+      ctx.save();
+      ctx.translate(w-160,40);
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.font = '12px Arial';
+      ctx.fillText('Wind: '+Number(windSpeed.value).toFixed(1)+' m/s', -10, -10);
+      ctx.restore();
+
+      // hub location
+      const hubX = Math.floor(w*0.38);
+      const hubY = Math.floor(h*0.55);
+
+      // tower
+      ctx.fillStyle = '#cfd8e3';
+      ctx.beginPath();
+      ctx.moveTo(hubX-16,hubY-200);
+      ctx.lineTo(hubX+16,hubY-200);
+      ctx.lineTo(hubX+6,hubY);
+      ctx.lineTo(hubX-6,hubY);
+      ctx.closePath();
+      ctx.fill();
+
+      // nacelle
+      ctx.save();
+      ctx.translate(hubX,hubY-200);
+      ctx.rotate(Number(yaw.value) * Math.PI/180);
+      ctx.fillStyle = '#aeb6c0';
+      ctx.fillRect(-28,-14,56,28);
+
+      // hub
+      ctx.beginPath();ctx.arc(0,0,10,0,Math.PI*2);ctx.fillStyle='#31363b';ctx.fill();
+
+      // blades
+      const bladeCnt = Number(bladeCount.value);
+      for(let i=0;i<bladeCnt;i++){
+        const a = state.angle + i*(2*Math.PI/bladeCnt);
+        drawBlade(ctx,a,Number(radius.value),bladeShape.value,Number(pitch.value));
+      }
+
+      ctx.restore();
+
+      // labels
+      ctx.fillStyle='#dbeafe';ctx.font='12px Arial';ctx.fillText('Rotor radius: '+radius.value+' m',hubX-140,hubY+40);
+    }
+
+    function drawBlade(ctx,angle,r,shape,pitch){
+      ctx.save();
+      ctx.rotate(angle);
+      // blade base transform
+      ctx.translate(10,0); // move from hub
+      ctx.rotate(pitch * Math.PI/180 * 0.3);
+
+      // blade path shapes using bezier
+      ctx.beginPath();
+      const radScale = Math.min(r/30,2.2);
+      if(shape==='straight'){
+        ctx.moveTo(0,0);
+        ctx.lineTo(r*0.95, -10*radScale);
+        ctx.lineTo(r*0.95, 10*radScale);
+        ctx.closePath();
+      } else if(shape==='swept'){
+        ctx.moveTo(0,0);
+        // swept like a curve
+        ctx.bezierCurveTo(r*0.2, -12*radScale, r*0.6, -22*radScale, r*0.95, -12*radScale);
+        ctx.lineTo(r*0.95, 12*radScale);
+        ctx.bezierCurveTo(r*0.6, 22*radScale, r*0.2, 12*radScale, 0,6*radScale);
+      } else { // tapered
+        ctx.moveTo(0,0);
+        ctx.lineTo(r*0.6, -16*radScale);
+        ctx.lineTo(r*0.94, -6*radScale);
+        ctx.lineTo(r*0.94, 6*radScale);
+        ctx.lineTo(r*0.6, 16*radScale);
+        ctx.closePath();
+      }
+
+      // blade fill & edge
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(16,24,32,0.9)';
+      ctx.stroke();
+
+      // feathering / tip
+      ctx.restore();
+    }
+
+    // main loop
+    function loop(ts){
+      if(!last) last = ts;
+      const dt = Math.min((ts-last)/1000, 0.1); last = ts;
+      if(running){
+        const state = stepSim(dt);
+        drawScene(state);
+      } else {
+        // draw static scene with slight idle rotation
+        angle += 0.002;
+        drawScene({angle});
+      }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    // controls
+    playBtn.addEventListener('click', ()=>{
+      running = !running;
+      playBtn.textContent = running ? 'Pause' : 'Start';
+      if(!running) last = null;
+    });
+    resetBtn.addEventListener('click', ()=>{
+      running = false; playBtn.textContent='Start'; angle=0; omega=0; dataLog.length=0; last=null; updateLabels();
+    });
+
+    // export CSV
+    exportBtn.addEventListener('click', ()=>{
+      if(dataLog.length===0){alert('No data logged yet. Start the sim and wait a few seconds.');return}
+      const rows = ['time,rpm,wind_km/h,elec_kW,cp'].concat(dataLog.map(r=>[new Date(r.t).toISOString(),r.rpm,r.wind,r.elec.toFixed(3),r.cp.toFixed(3)].join(',')));
+      const blob = new Blob([rows.join('\n')],{type:'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download='wind_sim_data.csv'; a.click(); URL.revokeObjectURL(url);
+    });
+
+    // screenshot
+    screenshotBtn.addEventListener('click', ()=>{
+      const data = canvas.toDataURL('image/png');
+      const a = document.createElement('a'); a.href=data; a.download='wind_turbine.png'; a.click();
+    });
+
+    explainBtn.addEventListener('click', ()=>{
+      alert('This demo uses 0.5 * rho * A * V^3 * Cp to estimate aerodynamic power. Cp is approximated depending on blade shape, pitch, and tip-speed ratio (TSR). The generator load is modeled as an opposing torque.\n\nIt is a simplified educational model good for qualitative comparisons and classroom demos, not a replacement for BEM or CFD.');
+    });
+
+    // initialize
+    updateLabels();
+  </script>
+</body>
+</html>
